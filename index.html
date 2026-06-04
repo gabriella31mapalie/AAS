@@ -1,0 +1,643 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8">
+        <meta http-equiv="X-UA-Compatible" content="IE=edge">
+        <meta name="viewport" content="initial-scale=1,user-scalable=no,maximum-scale=1,width=device-width">
+        <meta name="mobile-web-app-capable" content="yes">
+        <meta name="apple-mobile-web-app-capable" content="yes">
+        <link rel="stylesheet" href="css/leaflet.css">
+        <link rel="stylesheet" href="css/qgis2web.css">
+        <link rel="stylesheet" href="css/fontawesome-all.min.css">
+        <link rel="stylesheet" href="css/leaflet.photon.css">
+        <link rel="preconnect" href="https://fonts.googleapis.com">
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+        <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;0,800&display=swap" rel="stylesheet">
+        <title>WebGIS — Analisis Fasilitas Pendidikan Kota Manado</title>
+        <style>
+            html, body { width:100%; height:100%; padding:0; margin:0; overflow:hidden; font-family:'Plus Jakarta Sans',sans-serif; background:#f1f5f9; }
+            #app-container { display:flex; width:100vw; height:100vh; position:relative; }
+            #map { flex-grow:1; height:100%; width:100%; z-index:1; }
+
+            /* SIDEBAR */
+            #sidebar { width:330px; min-width:330px; height:100%; background:#fff; box-shadow:4px 0 30px rgba(0,0,0,0.10); z-index:10; display:flex; flex-direction:column; border-right:1px solid #e2e8f0; transition:width 0.3s ease, min-width 0.3s ease, opacity 0.3s ease; overflow:hidden; }
+            #sidebar.collapsed { width:0; min-width:0; opacity:0; }
+
+            /* TOGGLE BTN */
+            #sidebar-toggle { position:absolute; left:330px; top:50%; transform:translateY(-50%); z-index:500; background:white; border:none; border-radius:0 8px 8px 0; width:20px; height:52px; cursor:pointer; display:flex; align-items:center; justify-content:center; box-shadow:3px 0 10px rgba(0,0,0,0.12); color:#64748b; font-size:11px; transition:left 0.3s ease, background 0.2s; }
+            #sidebar-toggle:hover { background:#f0f7ff; color:#2563eb; }
+            #sidebar.collapsed ~ #sidebar-toggle { left:0; }
+
+            /* HEADER */
+            .sidebar-header { padding:18px 20px 15px; background:linear-gradient(135deg,#1e3a8a 0%,#2563eb 55%,#3b82f6 100%); color:white; flex-shrink:0; position:relative; overflow:hidden; }
+            .sidebar-header::before { content:''; position:absolute; right:-20px; top:-20px; width:100px; height:100px; background:rgba(255,255,255,0.06); border-radius:50%; }
+            .header-badge { display:inline-flex; align-items:center; gap:5px; font-size:10px; font-weight:700; background:rgba(255,255,255,0.18); padding:3px 10px; border-radius:20px; margin-bottom:9px; letter-spacing:0.5px; text-transform:uppercase; }
+            .sidebar-header h1 { margin:0 0 3px; font-size:15px; font-weight:800; letter-spacing:-0.3px; line-height:1.2; }
+            .sidebar-header p { margin:0; font-size:11px; opacity:0.75; line-height:1.4; }
+
+            /* STAT STRIP */
+            .stat-strip { display:grid; grid-template-columns:1fr 1fr; gap:7px; padding:12px 14px; background:#f8fafc; border-bottom:1px solid #e8edf3; flex-shrink:0; }
+            .stat-card { background:white; border-radius:9px; padding:9px 11px; border:1px solid #e8edf3; display:flex; align-items:center; gap:9px; }
+            .stat-icon { width:30px; height:30px; border-radius:7px; display:flex; align-items:center; justify-content:center; font-size:13px; flex-shrink:0; }
+            .stat-icon.purple { background:#f3f0ff; color:#7c3aed; }
+            .stat-icon.red    { background:#fff0f0; color:#be0d32; }
+            .stat-icon.blue   { background:#eff6ff; color:#1e3a8a; }
+            .stat-icon.amber  { background:#fffbeb; color:#d97706; }
+            .stat-text .val { font-size:17px; font-weight:800; color:#0f172a; line-height:1; }
+            .stat-text .lbl { font-size:10px; color:#94a3b8; margin-top:2px; font-weight:500; }
+
+            /* TABS */
+            .sidebar-tabs { display:flex; background:#f8fafc; border-bottom:1px solid #e2e8f0; flex-shrink:0; }
+            .tab-btn { flex:1; padding:9px 4px; font-size:10.5px; font-weight:600; color:#94a3b8; border:none; background:transparent; cursor:pointer; border-bottom:2.5px solid transparent; transition:all 0.2s; font-family:'Plus Jakarta Sans',sans-serif; display:flex; flex-direction:column; align-items:center; gap:3px; }
+            .tab-btn i { font-size:14px; }
+            .tab-btn.active { color:#2563eb; border-bottom-color:#2563eb; background:white; }
+            .tab-btn:hover:not(.active) { color:#475569; background:#f1f5f9; }
+            .tab-panel { display:none; padding:12px 14px; overflow-y:auto; flex:1; }
+            .tab-panel.active { display:flex; flex-direction:column; gap:9px; }
+            .tab-panel::-webkit-scrollbar { width:4px; }
+            .tab-panel::-webkit-scrollbar-thumb { background:#e2e8f0; border-radius:2px; }
+
+            /* SECTION TITLE */
+            .section-title { font-size:10px; font-weight:700; color:#94a3b8; text-transform:uppercase; letter-spacing:1px; display:flex; align-items:center; gap:6px; margin-bottom:4px; }
+            .section-title::after { content:''; flex:1; height:1px; background:#e8edf3; }
+
+            /* SEARCH */
+            .search-wrap { position:relative; }
+            .search-wrap .s-icon { position:absolute; left:11px; top:50%; transform:translateY(-50%); color:#94a3b8; font-size:13px; pointer-events:none; }
+            #sidebar-search { width:100%; padding:9px 12px 9px 34px; font-family:'Plus Jakarta Sans',sans-serif; font-size:12.5px; border-radius:9px; border:1px solid #e2e8f0; background:#f8fafc; color:#1e293b; box-sizing:border-box; transition:all 0.2s; }
+            #sidebar-search:focus { outline:none; border-color:#3b82f6; background:white; box-shadow:0 0 0 3px rgba(59,130,246,0.12); }
+            #sidebar-search::placeholder { color:#b0bac8; }
+            #search-dropdown { position:absolute; top:calc(100% + 4px); left:0; right:0; background:white; border:1px solid #e2e8f0; border-radius:9px; box-shadow:0 8px 20px rgba(0,0,0,0.10); z-index:9999; max-height:200px; overflow-y:auto; display:none; }
+            #search-dropdown.show { display:block; }
+            .sres { padding:9px 12px; cursor:pointer; font-size:12px; border-bottom:1px solid #f1f5f9; display:flex; align-items:center; gap:9px; transition:background 0.15s; }
+            .sres:last-child { border-bottom:none; }
+            .sres:hover { background:#f0f7ff; }
+            .sres .rname { font-weight:600; color:#1e293b; }
+            .sres .rtype { font-size:10px; color:#94a3b8; }
+            .sres .rdot { width:9px; height:9px; border-radius:50%; flex-shrink:0; }
+            .sno { padding:11px 14px; font-size:12px; color:#94a3b8; text-align:center; }
+
+            /* CARDS */
+            .info-card { background:white; border-radius:11px; padding:13px; border:1px solid #e8edf3; }
+            .info-card h3 { margin:0 0 7px; font-size:13px; color:#1e293b; font-weight:700; }
+
+            /* LEGEND */
+            .legend-item { display:flex; align-items:center; padding:5px 7px; border-radius:7px; margin-bottom:2px; }
+            .legend-item:hover { background:#f8fafc; }
+            .legend-color { width:13px; height:13px; border-radius:3px; margin-right:9px; flex-shrink:0; }
+            .legend-color.circle { border-radius:50%; }
+            .legend-name { font-size:12px; color:#475569; font-weight:500; }
+
+            /* LAYER CONTROLS */
+            .layer-item { display:flex; align-items:center; gap:9px; padding:8px 10px; border-radius:9px; border:1px solid #e8edf3; background:#f8fafc; cursor:pointer; transition:all 0.18s; margin-bottom:5px; user-select:none; }
+            .layer-item:hover { background:white; border-color:#cbd5e1; }
+            .layer-item input[type=checkbox] { accent-color:#2563eb; cursor:pointer; flex-shrink:0; width:14px; height:14px; }
+            .layer-item .lc { width:11px; height:11px; border-radius:3px; flex-shrink:0; }
+            .layer-item .ln { font-size:12px; font-weight:600; color:#334155; flex:1; }
+            .layer-item.layer-off { opacity:0.4; }
+
+            /* BUTTONS */
+            .btn { display:flex; align-items:center; justify-content:center; gap:7px; padding:9px 14px; border-radius:9px; font-size:12px; font-weight:700; cursor:pointer; transition:all 0.2s; border:none; font-family:'Plus Jakarta Sans',sans-serif; width:100%; box-sizing:border-box; }
+            .btn:active { transform:scale(0.98); }
+            .btn-success-soft { background:#f0fdf4; color:#16a34a; border:1px solid #bbf7d0; }
+            .btn-success-soft:hover { background:#dcfce7; }
+            .btn-danger-soft  { background:#fef2f2; color:#dc2626; border:1px solid #fecaca; }
+            .btn-danger-soft:hover  { background:#fee2e2; }
+            .btn-row { display:flex; gap:7px; }
+            .btn-row .btn { flex:1; }
+
+            /* REKOM CARD */
+            .rekom-card { background:#eff6ff; border:1px solid #bfdbfe; border-left:3px solid #3b82f6; border-radius:9px; padding:9px 12px; cursor:pointer; transition:all 0.2s; }
+            .rekom-card:hover { background:#dbeafe; }
+            .rekom-card h5 { margin:0 0 2px; font-size:12px; font-weight:700; color:#1d4ed8; }
+            .rekom-card p { margin:0; font-size:11px; color:#3b82f6; }
+
+            /* BLANKSPOT CARD */
+            .blankspot-card { background:#fffbeb; border:1px solid #fde68a; border-left:3px solid #f59e0b; border-radius:9px; padding:11px; }
+            .blankspot-card h4 { margin:0 0 4px; font-size:12px; font-weight:700; color:#92400e; }
+            .blankspot-card p  { margin:0; font-size:11px; color:#78350f; line-height:1.55; }
+
+            /* ANALISIS */
+            .ab-row { background:white; border:1px solid #e8edf3; border-radius:9px; padding:9px 11px; margin-bottom:5px; }
+            .ab-header { display:flex; justify-content:space-between; align-items:center; margin-bottom:5px; }
+            .ab-label { font-size:12px; font-weight:600; color:#334155; }
+            .ab-val   { font-size:12px; font-weight:700; color:#0f172a; }
+            .ab-bar { height:5px; background:#f1f5f9; border-radius:3px; overflow:hidden; }
+            .ab-fill { height:100%; border-radius:3px; transition:width 1s ease; }
+            .cov-row { display:flex; align-items:center; justify-content:space-between; padding:7px 10px; border-radius:8px; background:#f8fafc; border:1px solid #e8edf3; font-size:12px; margin-bottom:4px; }
+            .cov-label { font-weight:600; color:#475569; }
+            .cbadge { padding:2px 9px; border-radius:20px; font-size:10px; font-weight:700; }
+            .bg-green { background:#dcfce7; color:#15803d; }
+            .bg-amber { background:#fef9c3; color:#a16207; }
+            .bg-red   { background:#fee2e2; color:#b91c1c; }
+
+            /* TENTANG */
+            .about-item { display:flex; gap:11px; padding:10px; background:white; border:1px solid #e8edf3; border-radius:9px; margin-bottom:5px; }
+            .about-icon { width:34px; height:34px; border-radius:8px; display:flex; align-items:center; justify-content:center; font-size:15px; flex-shrink:0; }
+            .about-icon.blue   { background:#eff6ff; color:#2563eb; }
+            .about-icon.green  { background:#f0fdf4; color:#16a34a; }
+            .about-icon.amber  { background:#fffbeb; color:#d97706; }
+            .about-icon.red    { background:#fef2f2; color:#dc2626; }
+            .about-icon.purple { background:#f3f0ff; color:#7c3aed; }
+            .about-text h5 { margin:0 0 3px; font-size:12px; font-weight:700; color:#1e293b; }
+            .about-text p  { margin:0; font-size:11px; color:#64748b; line-height:1.5; }
+
+            /* TOAST */
+            #map-toast { position:absolute; bottom:36px; left:50%; transform:translateX(-50%) translateY(16px); background:rgba(15,23,42,0.90); color:white; padding:7px 18px; border-radius:20px; font-size:12px; font-weight:600; font-family:'Plus Jakarta Sans',sans-serif; z-index:9999; pointer-events:none; opacity:0; transition:all 0.3s ease; white-space:nowrap; }
+            #map-toast.show { opacity:1; transform:translateX(-50%) translateY(0); }
+
+            /* KOORDINAT */
+            #coord-bar { position:absolute; bottom:28px; right:14px; background:rgba(255,255,255,0.92); border:1px solid #e2e8f0; border-radius:7px; padding:5px 11px; font-size:11px; font-family:'Plus Jakarta Sans',sans-serif; font-weight:600; color:#475569; z-index:500; pointer-events:none; }
+
+            /* BASEMAP SWITCHER */
+            #bm-switcher { position:absolute; bottom:56px; right:14px; display:flex; flex-direction:column; gap:5px; z-index:500; }
+            .bm-btn { background:white; border:1px solid #e2e8f0; border-radius:7px; padding:5px 10px; font-size:10.5px; font-weight:600; color:#475569; cursor:pointer; font-family:'Plus Jakarta Sans',sans-serif; display:flex; align-items:center; gap:6px; transition:all 0.2s; box-shadow:0 2px 8px rgba(0,0,0,0.07); }
+            .bm-btn:hover { background:#f0f7ff; color:#2563eb; border-color:#bfdbfe; }
+            .bm-btn.active { background:#2563eb; color:white; border-color:#2563eb; }
+            .bm-btn i { font-size:12px; }
+
+            /* LEAFLET OVERRIDES */
+            .leaflet-popup-content-wrapper { background:rgba(255,255,255,0.97)!important; backdrop-filter:blur(8px); border-radius:16px!important; box-shadow:0 12px 32px rgba(0,0,0,0.14)!important; padding:0!important; overflow:hidden; }
+            .leaflet-popup-content { margin:0!important; width:300px!important; }
+            .popup-container { width:100%; }
+            .popup-img { width:100%; height:160px; object-fit:cover; display:block; border-bottom:3px solid #ef4444; }
+            .popup-body { padding:14px 16px; }
+            .popup-title { font-size:15px; font-weight:800; color:#0f172a; margin-bottom:8px; line-height:1.3; }
+            .popup-meta { font-size:12px; color:#475569; margin-bottom:5px; display:flex; align-items:flex-start; gap:4px; }
+            .popup-label { font-weight:700; color:#1e3a8a; min-width:76px; display:inline-block; flex-shrink:0; }
+            .leaflet-bar { border:none!important; box-shadow:0 4px 14px rgba(0,0,0,0.10)!important; border-radius:9px!important; overflow:hidden; }
+            .leaflet-bar a { background-color:white!important; border-bottom:1px solid #f1f5f9!important; color:#334155!important; font-size:16px!important; width:34px!important; height:34px!important; line-height:34px!important; }
+            .leaflet-bar a:hover { background:#f0f7ff!important; color:#2563eb!important; }
+            .leaflet-control-photon { box-shadow:0 4px 16px rgba(0,0,0,0.10)!important; border-radius:11px!important; overflow:hidden; border:1px solid #e2e8f0!important; }
+            .leaflet-control-photon input { font-family:'Plus Jakarta Sans',sans-serif!important; padding:10px 14px!important; width:260px!important; font-size:12.5px!important; border:none!important; outline:none!important; }
+            .leaflet-control-layers { font-family:'Plus Jakarta Sans',sans-serif!important; border:none!important; box-shadow:0 10px 28px rgba(0,0,0,0.10)!important; border-radius:13px!important; padding:13px 15px!important; background:rgba(255,255,255,0.97)!important; font-size:12px!important; color:#334155!important; max-height:80vh; overflow-y:auto; }
+            .leaflet-control-layers-overlays label { margin-bottom:7px; display:block; cursor:pointer; }
+            .leaflet-control-layers-overlays input { margin-right:8px; cursor:pointer; accent-color:#2563eb; }
+        </style>
+    </head>
+    <body>
+        <div id="app-container">
+            <!-- SIDEBAR -->
+            <div id="sidebar">
+                <div class="sidebar-header">
+                    <div class="header-badge"><i class="fas fa-map-marked-alt"></i>&nbsp;WebGIS Manado</div>
+                    <h1>Sistem Informasi Geografis</h1>
+                    <p>Analisis Aksesibilitas Fasilitas Pendidikan Kota Manado</p>
+                </div>
+
+                <!-- STAT STRIP -->
+                <div class="stat-strip">
+                    <div class="stat-card">
+                        <div class="stat-icon purple"><i class="fas fa-school"></i></div>
+                        <div class="stat-text"><div class="val" id="stat-sma">—</div><div class="lbl">Total SMA</div></div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-icon red"><i class="fas fa-tools"></i></div>
+                        <div class="stat-text"><div class="val" id="stat-smk">—</div><div class="lbl">Total SMK</div></div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-icon blue"><i class="fas fa-university"></i></div>
+                        <div class="stat-text"><div class="val" id="stat-univ">—</div><div class="lbl">Perguruan Tinggi</div></div>
+                    </div>
+                    <div class="stat-card">
+                        <div class="stat-icon amber"><i class="fas fa-exclamation-triangle"></i></div>
+                        <div class="stat-text"><div class="val">4</div><div class="lbl">Zona Blankspot</div></div>
+                    </div>
+                </div>
+
+                <!-- TABS -->
+                <div class="sidebar-tabs">
+                    <button class="tab-btn active" onclick="switchTab('info',this)"><i class="fas fa-info-circle"></i>Info</button>
+                    <button class="tab-btn" onclick="switchTab('layer',this)"><i class="fas fa-layer-group"></i>Layer</button>
+                    <button class="tab-btn" onclick="switchTab('analisis',this)"><i class="fas fa-chart-bar"></i>Analisis</button>
+                    <button class="tab-btn" onclick="switchTab('tentang',this)"><i class="fas fa-book-open"></i>Tentang</button>
+                </div>
+
+                <!-- TAB INFO -->
+                <div id="tab-info" class="tab-panel active">
+                    <div class="search-wrap">
+                        <i class="fas fa-search s-icon"></i>
+                        <input type="text" id="sidebar-search" placeholder="Ketik nama sekolah/kampus..." autocomplete="off">
+                        <div id="search-dropdown"></div>
+                    </div>
+
+                    <div class="info-card">
+                        <h3>📋 Tentang Proyek</h3>
+                        <p style="margin:0;font-size:12px;color:#64748b;line-height:1.6;">Aplikasi WebGIS interaktif untuk memetakan sebaran serta area jangkauan <em>buffer</em> SMA, SMK, dan Perguruan Tinggi guna menganalisis wilayah <em>Blankspot</em> pendidikan di Kota Manado.</p>
+                    </div>
+
+                    <div class="section-title">Legenda Peta</div>
+                    <div class="info-card" style="padding:10px 12px;">
+                        <div class="legend-item"><div class="legend-color circle" style="background:#2563eb;border:2px solid #ea580c;"></div><span class="legend-name">🔵 Rekomendasi Sekolah Baru</span></div>
+                        <div class="legend-item"><div class="legend-color circle" style="background:#be0d32;"></div><span class="legend-name">Titik SMK</span></div>
+                        <div class="legend-item"><div class="legend-color circle" style="background:#8f065c;"></div><span class="legend-name">Titik SMA</span></div>
+                        <div class="legend-item"><div class="legend-color circle" style="background:#1e3a8a;"></div><span class="legend-name">Titik Universitas</span></div>
+                        <div class="legend-item"><div class="legend-color" style="background:rgba(6,183,104,0.5);"></div><span class="legend-name">Buffer Jangkauan SMK</span></div>
+                        <div class="legend-item"><div class="legend-color" style="background:rgba(145,82,45,0.5);"></div><span class="legend-name">Buffer Jangkauan SMA</span></div>
+                        <div class="legend-item"><div class="legend-color" style="background:rgba(35,5,196,0.4);"></div><span class="legend-name">Buffer Jangkauan Universitas</span></div>
+                        <div class="legend-item"><div class="legend-color" style="background:#d5b43c;"></div><span class="legend-name">Zona Blankspot Pendidikan</span></div>
+                        <div class="legend-item"><div class="legend-color" style="background:linear-gradient(to right,blue,lime,yellow,red);"></div><span class="legend-name">Heatmap Kepadatan</span></div>
+                    </div>
+
+                    <div class="section-title">Rekomendasi Lokasi Baru</div>
+                    <div class="rekom-card" onclick="flyToRekom(1.5582,124.8185,'Tongkaina')"><h5>📍 Titik 1 — Tongkaina</h5><p>Kec. Bunaken · Blankspot pesisir utara</p></div>
+                    <div class="rekom-card" onclick="flyToRekom(1.5340,124.8461,'Molas')"><h5>📍 Titik 2 — Molas</h5><p>Kec. Bunaken · Blankspot perbukitan barat</p></div>
+                    <div class="rekom-card" onclick="flyToRekom(1.5510,124.8780,'Pandu')"><h5>📍 Titik 3 — Pandu</h5><p>Kec. Bunaken · Lingkar utara kelurahan Pandu</p></div>
+                    <div class="rekom-card" onclick="flyToRekom(1.5325,124.9120,'Kima Atas')"><h5>📍 Titik 4 — Kima Atas</h5><p>Kec. Mapanget · Blankspot timur laut</p></div>
+
+                    <div class="blankspot-card">
+                        <h4>⚠️ Zona Blankspot Terdeteksi</h4>
+                        <p>4 wilayah tidak terjangkau radius fasilitas pendidikan. Perlu perhatian segera untuk pemerataan akses pendidikan.</p>
+                    </div>
+                </div>
+
+                <!-- TAB LAYER -->
+                <div id="tab-layer" class="tab-panel">
+                    <div class="section-title">Kelola Visibilitas Layer</div>
+                    <div class="layer-item" id="li-rekom" onclick="toggleLI('li-rekom')">
+                        <input type="checkbox" checked onclick="event.stopPropagation();toggleLI('li-rekom',this.checked)">
+                        <div class="lc" style="background:#2563eb;border-radius:50%;border:2px solid #ea580c;"></div>
+                        <span class="ln">Rekomendasi Sekolah Baru</span>
+                    </div>
+                    <div class="layer-item" id="li-smk" onclick="toggleLI('li-smk')">
+                        <input type="checkbox" checked onclick="event.stopPropagation();toggleLI('li-smk',this.checked)">
+                        <div class="lc" style="background:#be0d32;border-radius:50%;"></div>
+                        <span class="ln">Titik Koordinat SMK</span>
+                    </div>
+                    <div class="layer-item" id="li-sma" onclick="toggleLI('li-sma')">
+                        <input type="checkbox" checked onclick="event.stopPropagation();toggleLI('li-sma',this.checked)">
+                        <div class="lc" style="background:#8f065c;border-radius:50%;"></div>
+                        <span class="ln">Titik Koordinat SMA</span>
+                    </div>
+                    <div class="layer-item" id="li-univ" onclick="toggleLI('li-univ')">
+                        <input type="checkbox" checked onclick="event.stopPropagation();toggleLI('li-univ',this.checked)">
+                        <div class="lc" style="background:#1e3a8a;border-radius:50%;"></div>
+                        <span class="ln">Titik Koordinat Universitas</span>
+                    </div>
+                    <div class="layer-item" id="li-heat" onclick="toggleLI('li-heat')">
+                        <input type="checkbox" checked onclick="event.stopPropagation();toggleLI('li-heat',this.checked)">
+                        <div class="lc" style="background:linear-gradient(to right,blue,lime,red);"></div>
+                        <span class="ln">Heatmap Kepadatan</span>
+                    </div>
+                    <div class="layer-item" id="li-bufsmk" onclick="toggleLI('li-bufsmk')">
+                        <input type="checkbox" checked onclick="event.stopPropagation();toggleLI('li-bufsmk',this.checked)">
+                        <div class="lc" style="background:rgba(6,183,104,0.7);"></div>
+                        <span class="ln">Buffer Jangkauan SMK</span>
+                    </div>
+                    <div class="layer-item" id="li-bufsma" onclick="toggleLI('li-bufsma')">
+                        <input type="checkbox" checked onclick="event.stopPropagation();toggleLI('li-bufsma',this.checked)">
+                        <div class="lc" style="background:rgba(145,82,45,0.7);"></div>
+                        <span class="ln">Buffer Jangkauan SMA</span>
+                    </div>
+                    <div class="layer-item" id="li-bufuniv" onclick="toggleLI('li-bufuniv')">
+                        <input type="checkbox" checked onclick="event.stopPropagation();toggleLI('li-bufuniv',this.checked)">
+                        <div class="lc" style="background:rgba(35,5,196,0.5);"></div>
+                        <span class="ln">Buffer Jangkauan Universitas</span>
+                    </div>
+                    <div class="layer-item" id="li-blank" onclick="toggleLI('li-blank')">
+                        <input type="checkbox" checked onclick="event.stopPropagation();toggleLI('li-blank',this.checked)">
+                        <div class="lc" style="background:#d5b43c;"></div>
+                        <span class="ln">Zona Blankspot</span>
+                    </div>
+                    <div class="layer-item" id="li-batas" onclick="toggleLI('li-batas')">
+                        <input type="checkbox" checked onclick="event.stopPropagation();toggleLI('li-batas',this.checked)">
+                        <div class="lc" style="background:transparent;border:2px dashed #334155;"></div>
+                        <span class="ln">Batas Wilayah Kota</span>
+                    </div>
+                    <div class="btn-row" style="margin-top:4px;">
+                        <button class="btn btn-success-soft" onclick="enableAll()"><i class="fas fa-eye"></i> Tampilkan Semua</button>
+                        <button class="btn btn-danger-soft" onclick="disableAll()"><i class="fas fa-eye-slash"></i> Matikan Semua</button>
+                    </div>
+                </div>
+
+                <!-- TAB ANALISIS -->
+                <div id="tab-analisis" class="tab-panel">
+                    <div class="section-title">Distribusi Fasilitas</div>
+                    <div class="ab-row"><div class="ab-header"><span class="ab-label"><i class="fas fa-school" style="color:#8f065c;margin-right:6px;"></i>SMA</span><span class="ab-val" id="abv-sma">— titik</span></div><div class="ab-bar"><div class="ab-fill" id="ab-sma" style="background:#8f065c;width:0%"></div></div></div>
+                    <div class="ab-row"><div class="ab-header"><span class="ab-label"><i class="fas fa-tools" style="color:#be0d32;margin-right:6px;"></i>SMK</span><span class="ab-val" id="abv-smk">— titik</span></div><div class="ab-bar"><div class="ab-fill" id="ab-smk" style="background:#be0d32;width:0%"></div></div></div>
+                    <div class="ab-row"><div class="ab-header"><span class="ab-label"><i class="fas fa-university" style="color:#1e3a8a;margin-right:6px;"></i>Universitas</span><span class="ab-val" id="abv-univ">— titik</span></div><div class="ab-bar"><div class="ab-fill" id="ab-univ" style="background:#1e3a8a;width:0%"></div></div></div>
+                    <div class="section-title">Cakupan Per Kecamatan</div>
+                    <div class="cov-row"><span class="cov-label">Wenang</span><span class="cbadge bg-green">✓ Terjangkau</span></div>
+                    <div class="cov-row"><span class="cov-label">Tikala</span><span class="cbadge bg-green">✓ Terjangkau</span></div>
+                    <div class="cov-row"><span class="cov-label">Tuminting</span><span class="cbadge bg-green">✓ Terjangkau</span></div>
+                    <div class="cov-row"><span class="cov-label">Singkil</span><span class="cbadge bg-green">✓ Terjangkau</span></div>
+                    <div class="cov-row"><span class="cov-label">Mapanget</span><span class="cbadge bg-amber">◑ Sebagian</span></div>
+                    <div class="cov-row"><span class="cov-label">Malalayang</span><span class="cbadge bg-amber">◑ Sebagian</span></div>
+                    <div class="cov-row"><span class="cov-label">Paal Dua</span><span class="cbadge bg-amber">◑ Sebagian</span></div>
+                    <div class="cov-row"><span class="cov-label">Bunaken</span><span class="cbadge bg-red">✗ Blankspot</span></div>
+                    <div class="info-card"><p style="margin:0;font-size:12px;color:#475569;line-height:1.65;"><strong>≈73% wilayah</strong> Kota Manado sudah terjangkau. Kecamatan <strong>Bunaken</strong> memerlukan prioritas pembangunan sekolah baru. <strong>4 titik rekomendasi</strong> strategis telah diidentifikasi.</p></div>
+                </div>
+
+                <!-- TAB TENTANG -->
+                <div id="tab-tentang" class="tab-panel">
+                    <div class="section-title">Tentang Proyek</div>
+                    <div class="about-item"><div class="about-icon blue"><i class="fas fa-map"></i></div><div class="about-text"><h5>Pemetaan Fasilitas</h5><p>Visualisasi sebaran SMA, SMK, dan Perguruan Tinggi di seluruh wilayah Kota Manado secara interaktif.</p></div></div>
+                    <div class="about-item"><div class="about-icon green"><i class="fas fa-circle-notch"></i></div><div class="about-text"><h5>Analisis Buffer</h5><p>Radius jangkauan akses dihitung dari setiap titik fasilitas pendidikan untuk menentukan area terlayani.</p></div></div>
+                    <div class="about-item"><div class="about-icon amber"><i class="fas fa-fire-alt"></i></div><div class="about-text"><h5>Peta Kepadatan</h5><p>Heatmap memvisualisasikan konsentrasi fasilitas pendidikan secara spasial dengan gradasi warna.</p></div></div>
+                    <div class="about-item"><div class="about-icon red"><i class="fas fa-exclamation-triangle"></i></div><div class="about-text"><h5>Deteksi Blankspot</h5><p>Identifikasi zona yang tidak terlayani dalam radius jangkauan fasilitas pendidikan yang ada.</p></div></div>
+                    <div class="about-item"><div class="about-icon purple"><i class="fas fa-flag"></i></div><div class="about-text"><h5>Rekomendasi Lokasi</h5><p>4 titik strategis direkomendasikan untuk pembangunan fasilitas pendidikan baru berdasarkan analisis spasial.</p></div></div>
+                    <div class="info-card"><h3>🛠️ Teknologi</h3><p style="margin:0;font-size:12px;color:#64748b;line-height:1.6;">Dikembangkan menggunakan <strong>QGIS</strong> untuk pengolahan data spasial dan <strong>Leaflet.js</strong> untuk visualisasi web interaktif. Data bersumber dari survei lapangan dan data resmi Dinas Pendidikan Kota Manado.</p></div>
+                </div>
+            </div>
+
+            <!-- SIDEBAR TOGGLE -->
+            <button id="sidebar-toggle" onclick="toggleSidebar()" title="Tampilkan/Sembunyikan Sidebar">
+                <i class="fas fa-chevron-left" id="toggle-icon"></i>
+            </button>
+
+            <!-- MAP -->
+            <div id="map"></div>
+
+            <!-- KOORDINAT -->
+            <div id="coord-bar">Lat: — &nbsp;|&nbsp; Lng: —</div>
+
+            <!-- BASEMAP SWITCHER -->
+            <div id="bm-switcher">
+                <button class="bm-btn active" id="bm-osm" onclick="switchBM('osm',this)"><i class="fas fa-map"></i> OSM Standard</button>
+                <button class="bm-btn" id="bm-topo" onclick="switchBM('topo',this)"><i class="fas fa-mountain"></i> OpenTopo</button>
+                <button class="bm-btn" id="bm-sat" onclick="switchBM('sat',this)"><i class="fas fa-satellite"></i> Esri Imagery</button>
+            </div>
+
+            <!-- TOAST -->
+            <div id="map-toast"></div>
+        </div>
+
+        <script src="js/qgis2web_expressions.js"></script>
+        <script src="js/leaflet.js"></script>
+        <script src="js/leaflet-heat.js"></script>
+        <script src="js/leaflet.rotatedMarker.js"></script>
+        <script src="js/leaflet.pattern.js"></script>
+        <script src="js/leaflet-hash.js"></script>
+        <script src="js/Autolinker.min.js"></script>
+        <script src="js/rbush.min.js"></script>
+        <script src="js/labelgun.min.js"></script>
+        <script src="js/labels.js"></script>
+        <script src="js/leaflet.photon.js"></script>
+        <script src="data/batas_2.js"></script>
+        <script src="data/bufferSMK_3.js"></script>
+        <script src="data/bufferuniv_4.js"></script>
+        <script src="data/bufferSMA_5.js"></script>
+        <script src="data/BLANKSPOT_6.js"></script>
+        <script src="data/SMA_7.js"></script>
+        <script src="data/UNIVERSITAS_8.js"></script>
+        <script src="data/SMK_9.js"></script>
+
+        <script>
+        // ===== INIT MAP =====
+        var map = L.map('map', { zoomControl:false, maxZoom:28, minZoom:1 })
+            .fitBounds([[1.4503449796259134,124.80783281185228],[1.5650364904500935,124.98542089692319]]);
+        var hash = new L.Hash(map);
+        map.attributionControl.setPrefix('<a href="https://leafletjs.com">Leaflet</a> &middot; QGIS Proyek AAS');
+        var autolinker = new Autolinker({truncate:{length:30,location:'smart'}});
+
+        function removeEmptyRowsFromPopupContent(content, feature) {
+            var tempDiv = document.createElement('div'); tempDiv.innerHTML = content;
+            var rows = tempDiv.querySelectorAll('tr');
+            for(var i=0;i<rows.length;i++){
+                var td = rows[i].querySelector('td.visible-with-data');
+                var key = td ? td.id : '';
+                if(td && td.classList.contains('visible-with-data') && feature.properties[key]==null) rows[i].parentNode.removeChild(rows[i]);
+            }
+            return tempDiv.innerHTML;
+        }
+        function addClassToPopupIfMedia(content,popup){}
+
+        L.control.zoom({position:'topleft'}).addTo(map);
+        var bounds_group = new L.featureGroup([]);
+        function setBounds(){}
+
+        // PANES
+        map.createPane('pane_OSMStandard_0'); map.getPane('pane_OSMStandard_0').style.zIndex=400;
+        map.createPane('pane_heatmap_sekolah'); map.getPane('pane_heatmap_sekolah').style.zIndex=405;
+        map.createPane('pane_buffer'); map.getPane('pane_buffer').style.zIndex=410;
+        map.createPane('pane_BLANKSPOT_6'); map.getPane('pane_BLANKSPOT_6').style.zIndex=415;
+        map.createPane('pane_batas_2'); map.getPane('pane_batas_2').style.zIndex=420;
+        map.createPane('pane_rekomendasi_sekolah'); map.getPane('pane_rekomendasi_sekolah').style.zIndex=465;
+        map.createPane('pane_titik_sekolah'); map.getPane('pane_titik_sekolah').style.zIndex=460;
+
+        // BASEMAPS
+        var layer_OSMStandard_0 = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{pane:'pane_OSMStandard_0',opacity:0.9,minZoom:1,maxZoom:28,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'});
+        var layer_OSMTopo = L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',{pane:'pane_OSMStandard_0',opacity:0.9,minZoom:1,maxZoom:17,attribution:'OpenTopoMap'});
+        var layer_EsriSat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{pane:'pane_OSMStandard_0',opacity:1,minZoom:1,maxZoom:19,attribution:'Esri World Imagery'});
+        map.addLayer(layer_OSMStandard_0);
+
+        // BATAS
+        function pop_batas_2(feature,layer){ layer.bindPopup('<div class="popup-body"><div class="popup-title">Batas Wilayah</div><div class="popup-meta"><span class="popup-label">Keterangan:</span> '+(feature.properties['batas kota']||'-')+'</div></div>',{maxWidth:250}); }
+        function style_batas_2_0(){return{pane:'pane_batas_2',opacity:1,color:'#334155',dashArray:'5,5',lineCap:'round',lineJoin:'round',weight:2.0,fillOpacity:0,interactive:false}}
+        var layer_batas_2 = new L.geoJson(json_batas_2,{pane:'pane_batas_2',onEachFeature:pop_batas_2,style:style_batas_2_0});
+        bounds_group.addLayer(layer_batas_2); map.addLayer(layer_batas_2);
+
+        // BUFFER
+        function pop_bufferSMK_3(feature,layer){layer.bindPopup('<div class="popup-body"><b>Area Jangkauan SMK</b><br>Radius Jangkauan Akses Sekolah</div>');}
+        function style_bufferSMK_3_0(){return{pane:'pane_buffer',weight:0,fill:true,fillOpacity:0.3,fillColor:'#06b768',interactive:true}}
+        var layer_bufferSMK_3 = new L.geoJson(json_bufferSMK_3,{pane:'pane_buffer',onEachFeature:pop_bufferSMK_3,style:style_bufferSMK_3_0});
+        bounds_group.addLayer(layer_bufferSMK_3); map.addLayer(layer_bufferSMK_3);
+
+        function pop_bufferuniv_4(feature,layer){layer.bindPopup('<div class="popup-body"><b>Area Jangkauan Universitas</b><br>Radius Jangkauan Akses Kampus</div>');}
+        function style_bufferuniv_4_0(){return{pane:'pane_buffer',weight:0,fill:true,fillOpacity:0.25,fillColor:'#2305c4',interactive:true}}
+        var layer_bufferuniv_4 = new L.geoJson(json_bufferuniv_4,{pane:'pane_buffer',onEachFeature:pop_bufferuniv_4,style:style_bufferuniv_4_0});
+        bounds_group.addLayer(layer_bufferuniv_4); map.addLayer(layer_bufferuniv_4);
+
+        function pop_bufferSMA_5(feature,layer){layer.bindPopup('<div class="popup-body"><b>Area Jangkauan SMA</b><br>Radius Jangkauan Akses Sekolah</div>');}
+        function style_bufferSMA_5_0(){return{pane:'pane_buffer',weight:0,fill:true,fillOpacity:0.3,fillColor:'#91522d',interactive:true}}
+        var layer_bufferSMA_5 = new L.geoJson(json_bufferSMA_5,{pane:'pane_buffer',onEachFeature:pop_bufferSMA_5,style:style_bufferSMA_5_0});
+        bounds_group.addLayer(layer_bufferSMA_5); map.addLayer(layer_bufferSMA_5);
+
+        // BLANKSPOT
+        function pop_BLANKSPOT_6(feature,layer){layer.bindPopup('<div class="popup-body" style="color:#b45309;"><h4 style="margin:0 0 4px 0;">⚠️ Wilayah Blankspot</h4>Zona yang tidak terjangkau oleh radius fasilitas pendidikan.</div>');}
+        function style_BLANKSPOT_6_0(){return{pane:'pane_BLANKSPOT_6',weight:1,color:'#d5b43c',fill:true,fillOpacity:0.5,fillColor:'#d5b43c',interactive:true}}
+        var layer_BLANKSPOT_6 = new L.geoJson(json_BLANKSPOT_6,{pane:'pane_BLANKSPOT_6',onEachFeature:pop_BLANKSPOT_6,style:style_BLANKSPOT_6_0});
+        bounds_group.addLayer(layer_BLANKSPOT_6); map.addLayer(layer_BLANKSPOT_6);
+
+        // SMA
+        function pop_SMA_7(feature,layer){
+            var nama=feature.properties['SMA']||'Fasilitas SMA';
+            var akr=feature.properties['Akreditasi']||'-';
+            var ala=feature.properties['Addr_full']||'-';
+            var kap=feature.properties['Kapasitas']||'-';
+            var foto=String(feature.properties['foto']||'').trim();
+            var foto_src = foto && foto!='null' ? foto : 'foto/default.jpg';
+            layer.bindPopup('<div class="popup-container"><img class="popup-img" src="'+foto_src+'" onerror="this.onerror=null;this.src=\'foto/default.jpg\';"><div class="popup-body"><div class="popup-title">'+nama+'</div><div class="popup-meta"><span class="popup-label">Akreditasi</span>: '+akr+'</div><div class="popup-meta"><span class="popup-label">Kapasitas</span>: '+kap+' Siswa</div><div class="popup-meta"><span class="popup-label">Alamat</span>: '+ala+'</div></div></div>',{maxWidth:300,minWidth:300});
+        }
+        function style_SMA_7_0(){return{pane:'pane_titik_sekolah',radius:6.0,opacity:1,color:'#ffffff',weight:2,fill:true,fillOpacity:1,fillColor:'#8f065c',interactive:true}}
+        var layer_SMA_7 = new L.geoJson(json_SMA_7,{pane:'pane_titik_sekolah',onEachFeature:pop_SMA_7,pointToLayer:function(f,ll){return L.circleMarker(ll,style_SMA_7_0());}});
+        bounds_group.addLayer(layer_SMA_7); map.addLayer(layer_SMA_7);
+
+        // UNIVERSITAS
+        function pop_UNIVERSITAS_8(feature,layer){
+            var nama=feature.properties['Campur']||feature.properties['Kampus']||'Perguruan Tinggi';
+            var akr=feature.properties['Akreditasi']||'-';
+            var ala=feature.properties['Addr_full']||'-';
+            var foto=String(feature.properties['Foto']||'').trim();
+            var foto_src = foto && foto!='null' ? foto : 'foto/default.jpg';
+            layer.bindPopup('<div class="popup-container"><img class="popup-img" style="border-bottom:2px solid #3b82f6;" src="'+foto_src+'" onerror="this.onerror=null;this.src=\'foto/default.jpg\';"><div class="popup-body"><div class="popup-title">'+nama+'</div><div class="popup-meta"><span class="popup-label">Akreditasi</span>: '+akr+'</div><div class="popup-meta"><span class="popup-label">Alamat</span>: '+ala+'</div></div></div>',{maxWidth:300,minWidth:300});
+        }
+        function style_UNIVERSITAS_8_0(){return{pane:'pane_titik_sekolah',radius:7.0,opacity:1,color:'#ffffff',weight:2,fill:true,fillOpacity:1,fillColor:'#1e3a8a',interactive:true}}
+        var layer_UNIVERSITAS_8 = new L.geoJson(json_UNIVERSITAS_8,{pane:'pane_titik_sekolah',onEachFeature:pop_UNIVERSITAS_8,pointToLayer:function(f,ll){return L.circleMarker(ll,style_UNIVERSITAS_8_0());}});
+        bounds_group.addLayer(layer_UNIVERSITAS_8); map.addLayer(layer_UNIVERSITAS_8);
+
+        // SMK
+        function pop_SMK_9(feature,layer){
+            var nama=feature.properties['SMK']||'Fasilitas SMK';
+            var akr=feature.properties['Akreditasi']||'-';
+            var ala=feature.properties['Addr_full']||'-';
+            var kap=feature.properties['Kapasitas']||'-';
+            var foto=String(feature.properties['Foto']||'').trim();
+            var foto_src = foto && foto!='null' ? foto : 'foto/default.jpg';
+            layer.bindPopup('<div class="popup-container"><img class="popup-img" style="border-bottom:2px solid #be0d32;" src="'+foto_src+'" onerror="this.onerror=null;this.src=\'foto/default.jpg\';"><div class="popup-body"><div class="popup-title">'+nama+'</div><div class="popup-meta"><span class="popup-label">Akreditasi</span>: '+akr+'</div><div class="popup-meta"><span class="popup-label">Kapasitas</span>: '+kap+' Siswa</div><div class="popup-meta"><span class="popup-label">Alamat</span>: '+ala+'</div></div></div>',{maxWidth:300,minWidth:300});
+        }
+        function style_SMK_9_0(){return{pane:'pane_titik_sekolah',radius:6.0,opacity:1,color:'#ffffff',weight:2,fill:true,fillOpacity:1,fillColor:'#be0d32',interactive:true}}
+        var layer_SMK_9 = new L.geoJson(json_SMK_9,{pane:'pane_titik_sekolah',onEachFeature:pop_SMK_9,pointToLayer:function(f,ll){return L.circleMarker(ll,style_SMK_9_0());}});
+        bounds_group.addLayer(layer_SMK_9); map.addLayer(layer_SMK_9);
+
+        // REKOMENDASI
+        var json_rekomendasi_titik = {"type":"FeatureCollection","features":[
+            {"type":"Feature","properties":{"Nama":"Titik Rekomendasi 1 (Tongkaina)","Kecamatan":"Bunaken","Ket":"Zona wilayah blankspot pesisir utara Tongkaina"},"geometry":{"type":"Point","coordinates":[124.8185,1.5582]}},
+            {"type":"Feature","properties":{"Nama":"Titik Rekomendasi 2 (Molas)","Kecamatan":"Bunaken","Ket":"Zona wilayah blankspot luar buffer area perbukitan Molas"},"geometry":{"type":"Point","coordinates":[124.8461,1.5340]}},
+            {"type":"Feature","properties":{"Nama":"Titik Rekomendasi 3 (Pandu)","Kecamatan":"Bunaken","Ket":"Zona jangkauan luar lingkar utara kelurahan Pandu"},"geometry":{"type":"Point","coordinates":[124.8780,1.5510]}},
+            {"type":"Feature","properties":{"Nama":"Titik Rekomendasi 4 (Kima Atas)","Kecamatan":"Mapanget","Ket":"Zona blankspot timur laut luar jangkauan Kima Atas"},"geometry":{"type":"Point","coordinates":[124.9120,1.5325]}}
+        ]};
+        function pop_rekomendasi(feature,layer){
+            layer.bindPopup('<div class="popup-body"><h4 style="margin:0 0 8px 0;color:#2563eb;font-weight:700;">📍 Rekomendasi Sekolah Baru</h4><div class="popup-meta"><span class="popup-label">Lokasi</span>: '+feature.properties.Nama+'</div><div class="popup-meta"><span class="popup-label">Kecamatan</span>: '+feature.properties.Kecamatan+'</div><p style="font-size:12px;margin:8px 0 0;color:#475569;line-height:1.4;border-top:1px dashed #cbd5e1;padding-top:6px;">'+feature.properties.Ket+'</p></div>',{maxWidth:260});
+        }
+        var layer_Rekomendasi_Sekolah = new L.geoJson(json_rekomendasi_titik,{pane:'pane_rekomendasi_sekolah',onEachFeature:pop_rekomendasi,pointToLayer:function(f,ll){return L.circleMarker(ll,{radius:8,opacity:1,color:'#ea580c',weight:2.5,fill:true,fillOpacity:1,fillColor:'#2563eb'});}});
+        bounds_group.addLayer(layer_Rekomendasi_Sekolah); map.addLayer(layer_Rekomendasi_Sekolah);
+
+        // HEATMAP
+        var arrayPointsHeatmap = [];
+        if(typeof json_SMA_7!=='undefined'&&json_SMA_7.features) json_SMA_7.features.forEach(function(f){if(f.geometry&&f.geometry.type==='Point') arrayPointsHeatmap.push([f.geometry.coordinates[1],f.geometry.coordinates[0],0.6]);});
+        if(typeof json_UNIVERSITAS_8!=='undefined'&&json_UNIVERSITAS_8.features) json_UNIVERSITAS_8.features.forEach(function(f){if(f.geometry&&f.geometry.type==='Point') arrayPointsHeatmap.push([f.geometry.coordinates[1],f.geometry.coordinates[0],0.8]);});
+        if(typeof json_SMK_9!=='undefined'&&json_SMK_9.features) json_SMK_9.features.forEach(function(f){if(f.geometry&&f.geometry.type==='Point') arrayPointsHeatmap.push([f.geometry.coordinates[1],f.geometry.coordinates[0],0.6]);});
+        var layer_Heatmap_Sekolah = L.heatLayer(arrayPointsHeatmap,{pane:'pane_heatmap_sekolah',radius:30,blur:18,maxZoom:15,gradient:{0.3:'blue',0.5:'lime',0.7:'yellow',1.0:'red'}});
+        map.addLayer(layer_Heatmap_Sekolah);
+
+        // TOOLTIPS
+        layer_SMA_7.eachLayer(function(l){l.bindTooltip('<div style="color:#1e293b;font-size:8pt;font-weight:600;font-family:\'Plus Jakarta Sans\',sans-serif;">'+(l.feature.properties['SMA']||'')+'</div>',{permanent:false,offset:[0,-10]});});
+        layer_UNIVERSITAS_8.eachLayer(function(l){var n=l.feature.properties['Campur']||l.feature.properties['Kampus']||'';l.bindTooltip('<div style="color:#1e3a8a;font-size:8pt;font-weight:700;font-family:\'Plus Jakarta Sans\',sans-serif;">'+n+'</div>',{permanent:false,offset:[0,-10]});});
+        layer_SMK_9.eachLayer(function(l){l.bindTooltip('<div style="color:#be0d32;font-size:8pt;font-weight:600;font-family:\'Plus Jakarta Sans\',sans-serif;">'+(l.feature.properties['SMK']||'')+'</div>',{permanent:false,offset:[0,-10]});});
+        layer_Rekomendasi_Sekolah.eachLayer(function(l){l.bindTooltip('<div style="color:#1d4ed8;font-size:8pt;font-weight:700;font-family:\'Plus Jakarta Sans\',sans-serif;">★ REKOMENDASI</div>',{permanent:false,offset:[0,-10]});});
+
+        // PHOTON SEARCH
+        var searchControl = new L.Control.Photon({placeholder:'Cari alamat global / jalan...',baseUrl:'https://photon.komoot.io/api/?',minChar:3,limit:5,feedbackEmail:null});
+        searchControl.setPosition('topright'); map.addControl(searchControl);
+        searchControl.on('select',function(e){if(e.choice&&e.choice.geometry){var c=e.choice.geometry.coordinates;map.flyTo([c[1],c[0]],16,{animate:true,duration:1});}});
+
+        // LAYER CONTROL (native Leaflet, collapsed)
+        var baseMaps = {"🗺️ OSM Standard":layer_OSMStandard_0,"🏔️ OpenTopo":layer_OSMTopo,"🛰️ Esri Imagery":layer_EsriSat};
+        var overlayMaps = {"🔵 Rekomendasi Sekolah Baru":layer_Rekomendasi_Sekolah,"📍 Titik SMK":layer_SMK_9,"📍 Titik SMA":layer_SMA_7,"📍 Titik Universitas":layer_UNIVERSITAS_8,"🔥 Heatmap Kepadatan":layer_Heatmap_Sekolah,"🟢 Buffer SMK":layer_bufferSMK_3,"🟤 Buffer SMA":layer_bufferSMA_5,"🔵 Buffer Universitas":layer_bufferuniv_4,"⚠️ Zona Blankspot":layer_BLANKSPOT_6,"🏁 Batas Wilayah":layer_batas_2};
+        L.control.layers(baseMaps,overlayMaps,{collapsed:true,position:'topright'}).addTo(map);
+
+        // ===== STAT CARDS =====
+        var nSMA = (typeof json_SMA_7!=='undefined'&&json_SMA_7.features)?json_SMA_7.features.length:0;
+        var nSMK = (typeof json_SMK_9!=='undefined'&&json_SMK_9.features)?json_SMK_9.features.length:0;
+        var nUniv = (typeof json_UNIVERSITAS_8!=='undefined'&&json_UNIVERSITAS_8.features)?json_UNIVERSITAS_8.features.length:0;
+        document.getElementById('stat-sma').textContent = nSMA||'—';
+        document.getElementById('stat-smk').textContent = nSMK||'—';
+        document.getElementById('stat-univ').textContent = nUniv||'—';
+        var maxN = Math.max(nSMA,nSMK,nUniv,1);
+        setTimeout(function(){
+            document.getElementById('ab-sma').style.width=(nSMA/maxN*100)+'%';
+            document.getElementById('ab-smk').style.width=(nSMK/maxN*100)+'%';
+            document.getElementById('ab-univ').style.width=(nUniv/maxN*100)+'%';
+            document.getElementById('abv-sma').textContent=nSMA+' titik';
+            document.getElementById('abv-smk').textContent=nSMK+' titik';
+            document.getElementById('abv-univ').textContent=nUniv+' titik';
+        },600);
+
+        // ===== SEARCH AUTOCOMPLETE =====
+        var allFeatures = [];
+        if(typeof json_SMA_7!=='undefined'&&json_SMA_7.features) json_SMA_7.features.forEach(function(f){allFeatures.push({nama:f.properties['SMA']||'',type:'SMA',color:'#8f065c',lyr:layer_SMA_7,coords:[f.geometry.coordinates[1],f.geometry.coordinates[0]]});});
+        if(typeof json_SMK_9!=='undefined'&&json_SMK_9.features) json_SMK_9.features.forEach(function(f){allFeatures.push({nama:f.properties['SMK']||'',type:'SMK',color:'#be0d32',lyr:layer_SMK_9,coords:[f.geometry.coordinates[1],f.geometry.coordinates[0]]});});
+        if(typeof json_UNIVERSITAS_8!=='undefined'&&json_UNIVERSITAS_8.features) json_UNIVERSITAS_8.features.forEach(function(f){var n=f.properties['Campur']||f.properties['Kampus']||'';allFeatures.push({nama:n,type:'Universitas',color:'#1e3a8a',lyr:layer_UNIVERSITAS_8,coords:[f.geometry.coordinates[1],f.geometry.coordinates[0]]});});
+
+        var si=document.getElementById('sidebar-search'), dd=document.getElementById('search-dropdown');
+        si.addEventListener('input',function(){
+            var q=this.value.toLowerCase().trim();
+            if(q.length<2){dd.classList.remove('show');dd.innerHTML='';return;}
+            var m=allFeatures.filter(function(f){return f.nama.toLowerCase().includes(q)&&f.nama;}).slice(0,8);
+            if(!m.length){dd.innerHTML='<div class="sno">Tidak ditemukan hasil</div>';dd.classList.add('show');return;}
+            dd.innerHTML=m.map(function(f,i){return'<div class="sres" data-i="'+i+'"><div class="rdot" style="background:'+f.color+';"></div><div><div class="rname">'+f.nama+'</div><div class="rtype">'+f.type+'</div></div></div>';}).join('');
+            dd.classList.add('show');
+            dd.querySelectorAll('.sres').forEach(function(el,i){
+                el.addEventListener('click',function(){
+                    map.flyTo(m[i].coords,17,{animate:true,duration:1});
+                    m[i].lyr.eachLayer(function(l){var n=l.feature.properties['SMA']||l.feature.properties['SMK']||l.feature.properties['Campur']||l.feature.properties['Kampus']||'';if(n===m[i].nama)l.openPopup();});
+                    si.value=m[i].nama; dd.classList.remove('show');
+                    showToast('📍 Navigasi ke: '+m[i].nama);
+                });
+            });
+        });
+        document.addEventListener('click',function(e){if(!si.contains(e.target)&&!dd.contains(e.target))dd.classList.remove('show');});
+
+        // ===== LAYER TOGGLE MAP =====
+        var liMap = {
+            'li-rekom':layer_Rekomendasi_Sekolah,'li-smk':layer_SMK_9,'li-sma':layer_SMA_7,
+            'li-univ':layer_UNIVERSITAS_8,'li-heat':layer_Heatmap_Sekolah,'li-bufsmk':layer_bufferSMK_3,
+            'li-bufsma':layer_bufferSMA_5,'li-bufuniv':layer_bufferuniv_4,'li-blank':layer_BLANKSPOT_6,'li-batas':layer_batas_2
+        };
+        function toggleLI(id,force){
+            var el=document.getElementById(id), cb=el.querySelector('input');
+            var st = force!==undefined ? force : !cb.checked;
+            cb.checked=st;
+            if(st){map.addLayer(liMap[id]);el.classList.remove('layer-off');}
+            else{map.removeLayer(liMap[id]);el.classList.add('layer-off');}
+        }
+        function enableAll(){Object.keys(liMap).forEach(function(id){var el=document.getElementById(id);el.querySelector('input').checked=true;el.classList.remove('layer-off');if(!map.hasLayer(liMap[id]))map.addLayer(liMap[id]);});showToast('✅ Semua layer diaktifkan');}
+        function disableAll(){Object.keys(liMap).forEach(function(id){var el=document.getElementById(id);el.querySelector('input').checked=false;el.classList.add('layer-off');if(map.hasLayer(liMap[id]))map.removeLayer(liMap[id]);});showToast('🔕 Semua layer dinonaktifkan');}
+
+        // ===== SIDEBAR TOGGLE =====
+        var sbCollapsed=false;
+        function toggleSidebar(){
+            sbCollapsed=!sbCollapsed;
+            document.getElementById('sidebar').classList.toggle('collapsed',sbCollapsed);
+            document.getElementById('toggle-icon').className=sbCollapsed?'fas fa-chevron-right':'fas fa-chevron-left';
+        }
+
+        // ===== KOORDINAT REALTIME =====
+        map.on('mousemove',function(e){document.getElementById('coord-bar').innerHTML='Lat: <b>'+e.latlng.lat.toFixed(5)+'</b>&nbsp;|&nbsp;Lng: <b>'+e.latlng.lng.toFixed(5)+'</b>';});
+
+        // ===== BASEMAP SWITCHER =====
+        var currentBM = layer_OSMStandard_0;
+        function switchBM(type,btn){
+            document.querySelectorAll('.bm-btn').forEach(function(b){b.classList.remove('active');});
+            btn.classList.add('active');
+            map.removeLayer(currentBM);
+            if(type==='osm'){currentBM=layer_OSMStandard_0;showToast('🗺️ Basemap: OSM Standard');}
+            else if(type==='topo'){currentBM=layer_OSMTopo;showToast('🏔️ Basemap: OpenTopoMap');}
+            else{currentBM=layer_EsriSat;showToast('🛰️ Basemap: Esri Satellite Imagery');}
+            map.addLayer(currentBM);
+        }
+
+        // ===== FLY TO REKOMENDASI =====
+        function flyToRekom(lat,lng,nama){
+            map.flyTo([lat,lng],15,{animate:true,duration:1.2});
+            showToast('📍 Navigasi ke: '+nama);
+            setTimeout(function(){
+                layer_Rekomendasi_Sekolah.eachLayer(function(l){
+                    var c=l.getLatLng();
+                    if(Math.abs(c.lat-lat)<0.001&&Math.abs(c.lng-lng)<0.001)l.openPopup();
+                });
+            },1400);
+        }
+
+        // ===== TAB SWITCHING =====
+        function switchTab(name,btn){
+            document.querySelectorAll('.tab-panel').forEach(function(p){p.classList.remove('active');});
+            document.querySelectorAll('.tab-btn').forEach(function(b){b.classList.remove('active');});
+            document.getElementById('tab-'+name).classList.add('active');
+            btn.classList.add('active');
+        }
+
+        // ===== TOAST =====
+        var toastTimer;
+        function showToast(msg){
+            var t=document.getElementById('map-toast');
+            t.textContent=msg; t.classList.add('show');
+            clearTimeout(toastTimer);
+            toastTimer=setTimeout(function(){t.classList.remove('show');},2800);
+        }
+        setTimeout(function(){showToast('🗺️ WebGIS Kota Manado siap digunakan');},900);
+
+        </script>
+    </body>
+</html>
